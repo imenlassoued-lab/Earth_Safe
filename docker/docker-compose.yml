@@ -1,0 +1,200 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Databases
+  postgres-auth:
+    image: postgres:15-alpine
+    container_name: postgres-auth
+    environment:
+      POSTGRES_DB: earthsafe
+      POSTGRES_USER: earthsafe
+      POSTGRES_PASSWORD: earthsafe123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-auth-data:/var/lib/postgresql/data
+    networks:
+      - earthsafe-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U earthsafe" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-sensor:
+    image: postgres:15-alpine
+    container_name: postgres-sensor
+    environment:
+      POSTGRES_DB: earthsafe
+      POSTGRES_USER: earthsafe
+      POSTGRES_PASSWORD: earthsafe123
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-sensor-data:/var/lib/postgresql/data
+    networks:
+      - earthsafe-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U earthsafe" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-analysis:
+    image: postgres:15-alpine
+    container_name: postgres-analysis
+    environment:
+      POSTGRES_DB: earthsafe
+      POSTGRES_USER: earthsafe
+      POSTGRES_PASSWORD: earthsafe123
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres-analysis-data:/var/lib/postgresql/data
+    networks:
+      - earthsafe-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U earthsafe" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-notif:
+    image: postgres:15-alpine
+    container_name: postgres-notif
+    environment:
+      POSTGRES_DB: earthsafe
+      POSTGRES_USER: earthsafe
+      POSTGRES_PASSWORD: earthsafe123
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres-notif-data:/var/lib/postgresql/data
+    networks:
+      - earthsafe-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U earthsafe" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Auth Service
+  auth-service:
+    build:
+      context: ../services/auth-service
+      dockerfile: Dockerfile
+    container_name: auth-service
+    environment:
+      DB_HOST: postgres-auth
+      DB_PORT: 5432
+      DB_NAME: earthsafe
+      DB_USER: earthsafe
+      DB_PASSWORD: earthsafe123
+      JWT_SECRET: earthsafe-super-secret-key-change-this-in-production-minimum-256-bits
+      JWT_EXPIRATION: 86400000
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+    networks:
+      - earthsafe-network
+    restart: unless-stopped
+
+  # Sensor Data Service
+  sensor-data-service:
+    build:
+      context: ../services/sensor-data-service
+      dockerfile: Dockerfile
+    container_name: sensor-data-service
+    environment:
+      PORT: 8082
+      NODE_ENV: production
+      DB_HOST: postgres-sensor
+      DB_PORT: 5432
+      DB_NAME: earthsafe
+      DB_USER: earthsafe
+      DB_PASSWORD: earthsafe123
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres-sensor:
+        condition: service_healthy
+    networks:
+      - earthsafe-network
+    restart: unless-stopped
+
+  # Analysis Service
+  analysis-service:
+    build:
+      context: ../services/analysis-service
+      dockerfile: Dockerfile
+    container_name: analysis-service
+    environment:
+      DB_HOST: postgres-analysis
+      DB_PORT: 5432
+      DB_NAME: earthsafe
+      DB_USER: earthsafe
+      DB_PASSWORD: earthsafe123
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres-analysis:
+        condition: service_healthy
+    networks:
+      - earthsafe-network
+    restart: unless-stopped
+
+  # Notification Service
+  notification-service:
+    build:
+      context: ../services/notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    environment:
+      PORT: 8084
+      DB_HOST: postgres-notif
+      DB_PORT: 5432
+      DB_NAME: earthsafe
+      DB_USER: earthsafe
+      DB_PASSWORD: earthsafe123
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: noreply@earthsafe.com
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres-notif:
+        condition: service_healthy
+    networks:
+      - earthsafe-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ../services/api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+      - sensor-data-service
+      - analysis-service
+      - notification-service
+    networks:
+      - earthsafe-network
+    restart: unless-stopped
+
+networks:
+  earthsafe-network:
+    driver: bridge
+
+volumes:
+  postgres-auth-data:
+  postgres-sensor-data:
+  postgres-analysis-data:
+  postgres-notif-data:
